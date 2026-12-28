@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Runtime generated binaries & AI assets (downloaded via scripts/setup.ps1 or setup.sh)
+go2rtc
+go2rtc.exe
+public/vendor/mediapipe/
+
+# Sensitive local campus configuration & credentials (NEVER commit real IPs/passwords!)
+go2rtc.yaml
+camera_config.json
+data/cameras_master.json
+data/site_config.json
+data/admin_config.json
+data/motion_config.json
+data/motion_events.json
+data/motion_events/
+data/camera_status.json
+
+# Logs, backups, OS junk
+logs/
+backups/
+*.log
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db

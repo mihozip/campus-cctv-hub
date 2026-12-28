@@ -1,0 +1,31 @@
+{
+  "name": "campus-cctv-hub",
+  "version": "1.0.0",
+  "description": "開源校園／機構多主機標準 RTSP 監視器整合大屏 (WebRTC/MSE 低延遲串流 + 本機 AI 人車異動偵測 + 網頁 IP 設定精靈)",
+  "main": "server.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.js",
+    "probe": "node scripts/probe-nvr.js",
+    "test": "node test/motion_detector.test.js && node test/registry.test.js"
+  },
+  "keywords": [
+    "cctv",
+    "nvr",
+    "rtsp",
+    "go2rtc",
+    "webrtc",
+    "motion-detection",
+    "mediapipe",
+    "campus-security",
+    "dashboard"
+  ],
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

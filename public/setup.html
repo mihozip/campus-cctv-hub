@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>錄影主機設定精靈 ｜ Campus CCTV Hub</title>
+  <link rel="stylesheet" href="css/style.css?v=1.0.0">
+</head>
+<body class="setup-body">
+  <div class="setup-container">
+    <header class="setup-header">
+      <div class="setup-brand">
+        <span class="setup-logo">🛠️</span>
+        <div>
+          <h1>錄影主機整合設定精靈</h1>
+          <p>只要輸入校內 NVR 主機 IP 與帳密，即可透過標準 RTSP 協定一鍵整合監控大屏</p>
+        </div>
+      </div>
+      <div class="setup-header-actions">
+        <a href="/" class="hub-btn">📺 返回監視器大屏</a>
+      </div>
+    </header>
+
+    <section class="setup-card">
+      <div class="setup-card-head">
+        <h2>🏫 單位基本資訊</h2>
+        <span id="setupLanHint" class="setup-hint-pill">本機服務啟動中...</span>
+      </div>
+      <div class="setup-grid-2">
+        <label class="setup-field">
+          <span>大屏主標題（學校／單位名稱）</span>
+          <input type="text" id="inpSiteName" placeholder="例如：XX國小 總務處監視器大屏" maxlength="40">
+        </label>
+        <label class="setup-field">
+          <span>副標題</span>
+          <input type="text" id="inpSiteSubtitle" placeholder="例如：Campus CCTV Hub" maxlength="40">
+        </label>
+      </div>
+      <div id="adminTokenRow" class="setup-admin-row" style="display: none;">
+        <label class="setup-field">
+          <span>🔐 管理員密碼（本伺服器已啟用管理保護）</span>
+          <input type="password" id="inpAdminToken" placeholder="請輸入管理密碼以儲存變更">
+        </label>
+      </div>
+    </section>
+
+    <section class="setup-card">
+      <div class="setup-card-head">
+        <div>
+          <h2>📹 校內錄影主機（NVR / IP Camera）清單</h2>
+          <p class="setup-subtext">支援常見標準 RTSP 路徑格式與自訂 URI 範本，可同時整合多台異質錄影主機或 IP Camera。</p>
+        </div>
+        <button id="btnAddHost" class="hub-btn primary" type="button">➕ 新增錄影主機</button>
+      </div>
+
+      <div id="hostsList" class="setup-hosts-list"></div>
+
+      <div id="emptyHostsTip" class="setup-empty" style="display: none;">
+        <div style="font-size: 36px; margin-bottom: 8px;">📡</div>
+        <div style="font-size: 15px; font-weight: 700; color: #e2e8f0;">尚未新增任何錄影主機</div>
+        <div style="font-size: 13px; color: #94a3b8; margin: 6px 0 14px;">
+          點擊上方「➕ 新增錄影主機」填入校內 NVR 的 IP、帳號、密碼與路數，如果不確定 RTSP 路徑格式可直接按「✨ 自動偵測路徑」。
+        </div>
+        <button id="btnAddFirstHost" class="hub-btn primary" type="button">➕ 立即新增第一台主機</button>
+      </div>
+    </section>
+
+    <footer class="setup-footer-bar">
+      <div id="setupSaveStatus" class="setup-status-msg">填寫完成後點擊右側按鈕，系統會自動產生 go2rtc.yaml 並熱重載串流。</div>
+      <div class="setup-footer-actions">
+        <button id="btnSaveSetup" class="hub-btn success" type="button">💾 儲存設定並立即套用</button>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="hub-toast"></div>
+  <script src="js/setup.js?v=1.0.0"></script>
+</body>
+</html>

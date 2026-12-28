@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>校園監視器整合大屏 ｜ Campus CCTV Hub</title>
+  <link rel="stylesheet" href="css/style.css?v=1.0.0">
+</head>
+<body class="hub-body">
+  <div class="hub-shell">
+    <!-- 頂部控制列 -->
+    <header class="hub-header">
+      <div class="hub-header-left">
+        <div class="hub-logo">📹</div>
+        <div>
+          <div id="siteTitle" class="hub-title">校園監視器整合大屏</div>
+          <div id="siteSubtitle" class="hub-subtitle">Campus CCTV Hub</div>
+        </div>
+        <span id="camSummaryBadge" class="hub-badge">載入中...</span>
+      </div>
+
+      <div class="hub-header-right">
+        <div class="hub-search-wrap">
+          <input type="text" id="cctvQuickSearch" class="hub-search-input" placeholder="🔍 快搜鏡頭 (/)" autocomplete="off">
+          <div id="cctvQuickSearchDropdown" class="hub-search-dropdown" style="display: none;"></div>
+        </div>
+        <button id="btnQuadLayoutToggle" class="hub-btn" type="button" title="切換均等四格或 1大3小焦點佈局">◫ 1大3小</button>
+        <button id="btnToggleSidebar" class="hub-btn active" type="button" title="顯示或隱藏右側自動巡檢欄">🔀 側邊巡檢</button>
+        <button id="btnMotionEvents" class="hub-btn btn-motion-trigger" type="button" title="門口異動提醒與近 50 筆 AI 紀錄">🔔 異動</button>
+        <button id="btnCctvConfig" class="hub-btn" type="button" title="設定首頁四分割預設與鏡頭名稱">⚙️ 預設管理</button>
+        <a href="/setup.html" class="hub-btn primary" title="新增或修改校內錄影主機 IP">🛠️ 主機設定</a>
+        <div id="hubClock" class="hub-clock">--:--:--</div>
+      </div>
+    </header>
+
+    <!-- 主工作區 -->
+    <main id="hubMain" class="hub-main">
+      <!-- 左側主監視器區 -->
+      <section class="hub-main-panel">
+        <div id="cctvAlertBanner" class="cctv-alert-banner" style="display: none;"></div>
+        <div id="cctvPaginationBar" class="cctv-pagination-bar" style="display: none;"></div>
+
+        <div id="cctvGrid" class="cctv-grid quad-mode"></div>
+
+        <!-- 分區切換列 (動態依設定主機產生) -->
+        <div id="cctvZoneBar" class="cctv-zone-bar"></div>
+      </section>
+
+      <!-- 右側隨機輪播巡檢欄 -->
+      <aside id="cctvRandomSidebar" class="hub-sidebar">
+        <div class="random-panel-header">
+          <div class="random-panel-title">
+            <span>🔀 隨機巡檢</span>
+            <span id="randomRotateBadge" class="random-rotate-badge">15s</span>
+          </div>
+          <div class="random-panel-actions">
+            <button id="btnRandomShuffleNow" class="random-action-btn" type="button" title="立即換一批">🔀</button>
+            <button id="btnRandomPause" class="random-action-btn" type="button" title="暫停 / 繼續">⏸</button>
+          </div>
+        </div>
+        <div class="random-filter-bar">
+          <select id="randomZoneFilter" class="random-mini-select">
+            <option value="all">全部主機</option>
+          </select>
+          <select id="randomIntervalSelect" class="random-mini-select">
+            <option value="10">每 10 秒</option>
+            <option value="15" selected>每 15 秒</option>
+            <option value="30">每 30 秒</option>
+          </select>
+        </div>
+        <div id="cctvRandomList" class="cctv-random-list"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 全螢幕檢視彈窗 -->
+  <div id="cctvModal" class="cctv-modal" style="display: none;">
+    <div class="cctv-modal-card">
+      <div class="cctv-modal-header">
+        <div class="cctv-modal-title-wrap">
+          <span class="cctv-live-dot"></span>
+          <strong id="modalCamTitle">監視器畫面</strong>
+          <span id="modalCamMeta" class="modal-meta-pill"></span>
+        </div>
+        <div class="cctv-modal-actions">
+          <button id="btnModalStats" class="hub-btn sm" type="button">ℹ️ 串流資訊</button>
+          <button id="btnModalSnapshot" class="hub-btn sm primary" type="button">📷 截圖下載</button>
+          <button id="btnModalRename" class="hub-btn sm" type="button">✏️ 更名</button>
+          <button id="btnCloseModal" class="modal-close-btn" type="button">✕</button>
+        </div>
+      </div>
+      <div id="modalStreamStage" class="modal-stream-stage">
+        <div id="modalStatsOverlay" class="modal-stats-overlay" style="display: none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 預設與鏡頭管理彈窗 -->
+  <div id="cctvConfigModal" class="modal-overlay" style="display: none;">
+    <div class="motion-modal-content" style="width: min(920px, 94vw);">
+      <div class="request-modal-header">
+        <div class="modal-title-wrap">
+          <span class="icon">⚙️</span>
+          <h3>四分割預設與鏡頭管理</h3>
+        </div>
+        <button id="btnCloseConfigModal" class="modal-close-btn" type="button">✕</button>
+      </div>
+      <div class="config-modal-body">
+        <div class="config-section">
+          <h4>📌 首頁四分割預設鏡頭</h4>
+          <div class="setup-grid-4" style="margin-top: 8px;">
+            <label class="setup-field"><span>第 1 格 (左上)</span><select id="slotSelect0"></select></label>
+            <label class="setup-field"><span>第 2 格 (右上)</span><select id="slotSelect1"></select></label>
+            <label class="setup-field"><span>第 3 格 (左下)</span><select id="slotSelect2"></select></label>
+            <label class="setup-field"><span>第 4 格 (右下)</span><select id="slotSelect3"></select></label>
+          </div>
+          <div style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <button id="btnSavePresets" class="hub-btn primary" type="button">💾 儲存四分割預設</button>
+            <button id="btnSweepNow" class="hub-btn" type="button">🩺 立即巡檢全部頻道</button>
+            <button id="btnAutoHideNoSig" class="hub-btn" type="button">🧹 自動隱藏無訊號空頻道</button>
+          </div>
+        </div>
+        <div class="config-section">
+          <h4>📋 全部鏡頭名稱與顯示控制</h4>
+          <div id="configCamList" class="config-cam-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hub-toast"></div>
+
+  <script src="js/go2rtc_player.js?v=1.0.0"></script>
+  <script src="js/motion_detector.js?v=1.0.0"></script>
+  <script src="js/app.js?v=1.0.0"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "description": "Campus CCTV Hub - 監視器主機設定範本（請複製為 cameras_master.json 或直接開啟 http://localhost:3000/setup.html 網頁設定精靈填寫）",
+  "site": {
+    "name": "校園監視器整合大屏",
+    "subtitle": "Campus CCTV Hub"
+  },
+  "go2rtc": {
+    "apiListen": "127.0.0.1:1984",
+    "apiOrigin": "*",
+    "rtspListen": "127.0.0.1:8554",
+    "webrtcListen": ":8555"
+  },
+  "systems": [
+    {
+      "id": "sys_a",
+      "prefix": "a",
+      "code": "主機 A",
+      "name": "主機 A：校門口（範例）",
+      "shortName": "校門口",
+      "location": "大門 / 側門 / 車庫",
+      "ip": "192.168.1.101",
+      "webPort": 80,
+      "rtspPort": 554,
+      "account": "admin",
+      "rtspPass": "YOUR_PASSWORD",
+      "vendorKey": "profile_chid",
+      "vendor": "RTSP 格式 A：/chID={ch}&streamType=main",
+      "channelsCount": 4,
+      "rtspTemplate": "rtsp://{account}:{rtspPass}@{ip}:{rtspPort}/chID={ch}&streamType=main",
+      "fallbackRtspTemplate": "rtsp://{account}:{rtspPass}@{ip}:{rtspPort}/chID={ch}&streamType=sub",
+      "defaultNames": {
+        "1": "正門入口",
+        "2": "側門通道",
+        "3": "停車場",
+        "4": "警衛室前"
+      }
+    },
+    {
+      "id": "sys_b",
+      "prefix": "b",
+      "code": "主機 B",
+      "name": "主機 B：教學大樓（範例）",
+      "shortName": "教學大樓",
+      "location": "中廊 / 走廊 / 操場",
+      "ip": "192.168.1.102",
+      "webPort": 80,
+      "rtspPort": 554,
+      "account": "admin",
+      "rtspPass": "YOUR_PASSWORD",
+      "vendorKey": "profile_channels",
+      "vendor": "RTSP 格式 C：/Streaming/Channels/{ch}01",
+      "channelsCount": 8,
+      "rtspTemplate": "rtsp://{account}:{rtspPass}@{ip}:{rtspPort}/Streaming/Channels/{ch}01",
+      "fallbackRtspTemplate": "rtsp://{account}:{rtspPass}@{ip}:{rtspPort}/Streaming/Channels/{ch}02",
+      "defaultNames": {
+        "1": "一樓中廊",
+        "2": "操場北側"
+      }
+    }
+  ]
+}
