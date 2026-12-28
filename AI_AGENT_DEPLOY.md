@@ -97,7 +97,7 @@ pm2 start ecosystem.config.js
 pm2 save
 ```
 
-在 Windows 上，`pm2 save` 只保存程序清單到 PM2 dump 檔（預設 `%USERPROFILE%\\.pm2`，或由 `PM2_HOME` 指定），不會註冊開機觸發器。請用內建「工作排程器」建立工作：觸發程序為「登入時」、指定保存 dump 的同一使用者、選「只在使用者登入時執行」，動作執行 `pm2.cmd resurrect`，並設定專案目錄為「開始位置」；`where pm2.cmd` 可能回傳多行，只能選實際的 `pm2.cmd`，含空格的完整路徑要在動作中加引號。此設定不需系統管理員權限，但工作執行時必須使用相同的使用者與 `PM2_HOME`。程序清單變更後要再次執行 `pm2 save`，並以 `pm2 status` 和 `GET http://127.0.0.1:3000/health` 驗證；若直接執行的 `npm start` 或 `node server.js` 結束，`/setup.html` 會無法連線。
+在 Windows 上，`pm2 save` 只保存程序清單到 PM2 dump 檔（預設 `%USERPROFILE%\.pm2`，或由 `PM2_HOME` 指定），不會註冊開機觸發器。請用內建「工作排程器」建立工作：觸發程序為「登入時」、指定保存 dump 的同一使用者、選「只在使用者登入時執行」，動作執行 `pm2.cmd resurrect`，並設定專案目錄為「開始位置」；`where pm2.cmd` 可能回傳多行，只能選實際的 `pm2.cmd`，含空格的完整路徑要在動作中加引號。此設定不需系統管理員權限，但工作執行時必須使用相同的使用者與 `PM2_HOME`。程序清單變更後要再次執行 `pm2 save`，並以 `pm2 status` 和 `GET http://127.0.0.1:3000/health` 驗證；若直接執行的 `npm start` 或 `node server.js` 結束，`/setup.html` 會無法連線。
 
 ### Step 6：自動化端對端健康驗證
 執行以下檢查，確認全數回傳 `200 OK`：
