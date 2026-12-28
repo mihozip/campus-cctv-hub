@@ -90,6 +90,8 @@ pm2 start ecosystem.config.js
 pm2 save
 ```
 
+On Windows, `pm2 save` stores the process list but does not itself create a Windows boot trigger. Use Windows Task Scheduler to run `pm2 resurrect` at user logon (or run PM2 under an existing service-management policy). The task action should use the absolute paths returned by `where node` and `where pm2`; keep the project directory as the task's working directory. A bare `npm start`/`node server.js` process exits with the shell and will make `/setup.html` unavailable.
+
 ---
 
 ## 📄 授權條款

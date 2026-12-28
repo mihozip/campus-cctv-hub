@@ -97,6 +97,8 @@ pm2 start ecosystem.config.js
 pm2 save
 ```
 
+On Windows, `pm2 save` only saves the process list; it does not register a boot trigger. Use the built-in Windows Task Scheduler with an **At log on** trigger to run `pm2 resurrect`, using the absolute paths from `where node` and `where pm2` and the project directory as the working directory. Verify with `pm2 status` and `GET http://127.0.0.1:3000/health`; a bare `npm start`/`node server.js` process that exits also makes `/setup.html` unavailable.
+
 ### Step 6：自動化端對端健康驗證
 執行以下檢查，確認全數回傳 `200 OK`：
 1. `GET http://127.0.0.1:3000/health` → 確認 `streaming.running === true`、`configured === true`。
