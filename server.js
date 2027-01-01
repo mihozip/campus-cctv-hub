@@ -13,13 +13,16 @@ const WebSocket = require('ws');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
-const cors = require('cors');
+const crypto = require('crypto');
 const Logger = require('./logger');
 const CameraSupervisor = require('./camera_supervisor');
 const SystemMonitor = require('./system_monitor');
 const {
   MASTER_FILE,
   VENDOR_PRESETS,
+  isValidHost,
+  isValidRtspTemplate,
+  isSafeRtspUrl,
   formatTemplate,
   loadMasterRaw,
   sanitizeSystemsInput,
@@ -39,7 +42,6 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-app.use(cors());
 app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -107,17 +109,45 @@ function getConfiguredAdminToken() {
   return '';
 }
 
-function requireAdminIfConfigured(req, res, next) {
-  const expected = getConfiguredAdminToken();
-  if (!expected) return next();
-  const provided = String(
+function isLoopbackRequest(req) {
+  const remote = String((req.socket && req.socket.remoteAddress) || '').trim();
+  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+}
+
+function getProvidedAdminToken(req) {
+  return String(
     req.headers['x-admin-token'] ||
     (req.headers.authorization || '').replace(/^Bearer\s+/i, '') ||
     (req.body && req.body.adminToken) ||
     ''
   ).trim();
-  if (provided && provided === expected) return next();
+}
+
+function tokensMatch(provided, expected) {
+  if (!provided || !expected) return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function requireAdminIfConfigured(req, res, next) {
+  const expected = getConfiguredAdminToken();
+  if (!expected) return next();
+  if (tokensMatch(getProvidedAdminToken(req), expected)) return next();
   return res.status(401).json({ ok: false, error: '此管理操作需要管理權限 (請提供管理密碼)' });
+}
+
+function requireAdminOrLocalSetup(req, res, next) {
+  const expected = getConfiguredAdminToken();
+  if (expected) {
+    if (tokensMatch(getProvidedAdminToken(req), expected)) return next();
+    return res.status(401).json({ ok: false, error: '此設定操作需要管理權限 (請提供管理密碼)' });
+  }
+  if (isLoopbackRequest(req)) return next();
+  return res.status(403).json({
+    ok: false,
+    error: '未設定管理密碼時，僅允許主機本機 (127.0.0.1) 使用設定功能。請在本機開啟 http://127.0.0.1:3000/setup.html，或設定 CCTV_ADMIN_TOKEN / data/admin_config.json。'
+  });
 }
 
 function createRateLimiter(maxHits = 60, windowMs = 60000) {
@@ -527,7 +557,30 @@ app.put('/api/motion/config', writeRateLimiter, requireAdminIfConfigured, (req, 
 // 4. 網頁設定精靈 API (填寫校內 IP 即完成整合與熱重載)
 // ----------------------------------------------------
 app.get('/api/setup/config', (req, res) => {
+  const expected = getConfiguredAdminToken();
+  const adminProtected = Boolean(expected);
   const raw = loadMasterRaw();
+
+  if (adminProtected) {
+    if (!tokensMatch(getProvidedAdminToken(req), expected)) {
+      return res.json({
+        ok: true,
+        adminProtected: true,
+        authenticated: false,
+        site: raw.site || { name: '校園監視器整合大屏', subtitle: 'Campus CCTV Hub' },
+        systems: [],
+        vendorPresets: VENDOR_PRESETS,
+        localIp: getLocalIp(),
+        port: PORT
+      });
+    }
+  } else if (!isLoopbackRequest(req)) {
+    return res.status(403).json({
+      ok: false,
+      error: '未設定管理密碼時，僅允許主機本機 (127.0.0.1) 使用設定功能。請在本機開啟 http://127.0.0.1:3000/setup.html，或設定 CCTV_ADMIN_TOKEN / data/admin_config.json。'
+    });
+  }
+
   // 不回傳明文密碼至前端，改以 hasPassword 標記；編輯時留空代表沿用原密碼
   const safeSystems = (raw.systems || []).map((s) => ({
     id: s.id,
@@ -554,28 +607,33 @@ app.get('/api/setup/config', (req, res) => {
     site: raw.site || { name: '校園監視器整合大屏', subtitle: 'Campus CCTV Hub' },
     systems: safeSystems,
     vendorPresets: VENDOR_PRESETS,
-    adminProtected: Boolean(getConfiguredAdminToken()),
+    adminProtected,
+    authenticated: true,
     localIp: getLocalIp(),
     port: PORT
   });
 });
 
-app.post('/api/setup/test-rtsp', writeRateLimiter, async (req, res) => {
+app.post('/api/setup/test-rtsp', writeRateLimiter, requireAdminOrLocalSetup, async (req, res) => {
   try {
     const body = req.body || {};
     const ip = String(body.ip || '').trim();
     if (!ip) return res.status(400).json({ ok: false, error: '請輸入主機 IP 位址' });
+    if (!isValidHost(ip)) return res.status(400).json({ ok: false, error: '主機 IP 或網域名稱格式無效' });
 
     const rtspPort = Math.min(65535, Math.max(1, parseInt(body.rtspPort, 10) || 554));
-    const account = String(body.account || 'admin').trim();
+    const account = String(body.account || 'admin').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
     const ch = Math.max(1, parseInt(body.ch, 10) || 1);
 
-    // 若使用者編輯既有主機且未重輸密碼，自動沿用已儲存的密碼測試
+    // 若使用者編輯既有主機且未重輸密碼，僅在 IP 與 Port 皆與原本相同時才沿用已儲存密碼
     let rtspPass = typeof body.rtspPass === 'string' ? body.rtspPass : '';
     if (!rtspPass && body.existingSystemId) {
       const raw = loadMasterRaw();
       const existing = (raw.systems || []).find((s) => s.id === body.existingSystemId);
-      if (existing && existing.rtspPass) rtspPass = existing.rtspPass;
+      const existingPort = Number((existing && existing.rtspPort) || 554);
+      if (existing && existing.rtspPass && existing.ip === ip && existingPort === rtspPort) {
+        rtspPass = existing.rtspPass;
+      }
     }
 
     if (body.autoDetect) {
@@ -585,7 +643,13 @@ app.post('/api/setup/test-rtsp', writeRateLimiter, async (req, res) => {
 
     const vendorKey = VENDOR_PRESETS[body.vendorKey] ? body.vendorKey : 'custom';
     const template = String(body.rtspTemplate || VENDOR_PRESETS[vendorKey].rtspTemplate).trim();
+    if (!isValidRtspTemplate(template)) {
+      return res.status(400).json({ ok: false, error: 'RTSP 範本必須以 rtsp:// 或 rtsps:// 開頭且不可含控制字元' });
+    }
     const url = formatTemplate(template, { account, rtspPass, ip, rtspPort, ch });
+    if (!isSafeRtspUrl(url)) {
+      return res.status(400).json({ ok: false, error: '產生的 RTSP 位址格式不合法' });
+    }
     const result = await probeRtspUrl(url, { timeoutMs: 4500 });
     return res.json({ ok: true, mode: 'single', result });
   } catch (err) {
@@ -593,7 +657,7 @@ app.post('/api/setup/test-rtsp', writeRateLimiter, async (req, res) => {
   }
 });
 
-app.put('/api/setup/config', writeRateLimiter, requireAdminIfConfigured, async (req, res) => {
+app.put('/api/setup/config', writeRateLimiter, requireAdminOrLocalSetup, async (req, res) => {
   try {
     const body = req.body || {};
     const prevRaw = loadMasterRaw();
@@ -608,7 +672,12 @@ app.put('/api/setup/config', writeRateLimiter, requireAdminIfConfigured, async (
       return copy;
     });
 
-    const sanitizedSystems = sanitizeSystemsInput(mergedSystems);
+    let sanitizedSystems;
+    try {
+      sanitizedSystems = sanitizeSystemsInput(mergedSystems);
+    } catch (validationErr) {
+      return res.status(400).json({ ok: false, error: validationErr.message });
+    }
     const nextSite = {
       name: String((body.site && body.site.name) || prevRaw.site.name || '校園監視器整合大屏').trim().slice(0, 40),
       subtitle: String((body.site && body.site.subtitle) || prevRaw.site.subtitle || 'Campus CCTV Hub').trim().slice(0, 40)

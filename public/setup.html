@@ -39,7 +39,10 @@
       <div id="adminTokenRow" class="setup-admin-row" style="display: none;">
         <label class="setup-field">
           <span>🔐 管理員密碼（本伺服器已啟用管理保護）</span>
-          <input type="password" id="inpAdminToken" placeholder="請輸入管理密碼以儲存變更">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <input type="password" id="inpAdminToken" placeholder="請輸入管理密碼以載入、測試與儲存設定" style="flex: 1;">
+            <button id="btnUnlockSetup" class="hub-btn sm primary" type="button">🔓 驗證並載入</button>
+          </div>
         </label>
       </div>
     </section>

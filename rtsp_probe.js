@@ -8,7 +8,9 @@ const crypto = require('crypto');
 const { VENDOR_PRESETS, formatTemplate } = require('./camera_registry');
 
 function parseRtspUrl(rawUrl) {
-  const m = String(rawUrl || '').match(/^rtsp:\/\/(?:([^:@\/]+)(?::([^@\/]*))?@)?([^:\/]+)(?::(\d+))?(\/.*)?$/i);
+  const s = String(rawUrl || '');
+  if (/[\u0000-\u001f\u007f]/.test(s)) return null;
+  const m = s.match(/^rtsp:\/\/(?:([^:@\/]+)(?::([^@\/]*))?@)?([^:\/]+)(?::(\d+))?(\/.*)?$/i);
   if (!m) return null;
   return {
     user: m[1] ? decodeURIComponent(m[1]) : '',
@@ -40,6 +42,9 @@ function buildAuthHeader(wwwAuth, method, uri, user, pass) {
  */
 function probeRtspUrl(rawUrl, options = {}) {
   const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 4000;
+  if (/^rtsps:\/\//i.test(String(rawUrl || '').trim())) {
+    return Promise.resolve({ ok: false, error: '內建探測工具目前僅支援 rtsp://，rtsps:// 可直接儲存交由 go2rtc 連線', latencyMs: 0 });
+  }
   const parsed = parseRtspUrl(rawUrl);
   if (!parsed) {
     return Promise.resolve({ ok: false, error: '無效的 RTSP URL 格式', latencyMs: 0 });

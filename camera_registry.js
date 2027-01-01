@@ -71,6 +71,29 @@ const VENDOR_PRESETS = {
   }
 };
 
+function stripControlChars(str) {
+  return String(str ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+}
+
+function isValidHost(host) {
+  if (typeof host !== 'string') return false;
+  const h = host.trim();
+  if (!h || h.length > 253) return false;
+  if (h.includes('..')) return false;
+  return /^[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?$/.test(h);
+}
+
+function isValidRtspTemplate(template) {
+  if (typeof template !== 'string') return false;
+  const t = template.trim();
+  if (!t || /[\u0000-\u001f\u007f]/.test(t)) return false;
+  return /^rtsps?:\/\//i.test(t);
+}
+
+function isSafeRtspUrl(url) {
+  return isValidRtspTemplate(url);
+}
+
 function formatTemplate(template, vars) {
   if (!template) return '';
   return template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ''));
@@ -131,6 +154,9 @@ function sanitizeSystemsInput(rawSystems = []) {
     if (!sys || typeof sys !== 'object') return;
     const ip = String(sys.ip || '').trim();
     if (!ip) return;
+    if (!isValidHost(ip)) {
+      throw new Error(`主機位址格式無效: ${stripControlChars(ip).slice(0, 40)}（僅允許 IPv4 或主機名稱字元）`);
+    }
 
     const rawId = String(sys.id || `sys_${index + 1}`).toLowerCase().replace(/[^a-z0-9_]/g, '');
     let id = rawId || `sys_${index + 1}`;
@@ -148,21 +174,28 @@ function sanitizeSystemsInput(rawSystems = []) {
     const vendorKey = VENDOR_PRESETS[sys.vendorKey] ? sys.vendorKey : 'custom';
     const preset = VENDOR_PRESETS[vendorKey];
     const rtspTemplate = String(sys.rtspTemplate || preset.rtspTemplate).trim();
+    if (!isValidRtspTemplate(rtspTemplate)) {
+      throw new Error(`主碼流範本必須以 rtsp:// 或 rtsps:// 開頭且不可含控制字元`);
+    }
     const fallbackRtspTemplate = String(
       sys.fallbackRtspTemplate !== undefined ? sys.fallbackRtspTemplate : preset.fallbackRtspTemplate
     ).trim();
+    if (fallbackRtspTemplate && !isValidRtspTemplate(fallbackRtspTemplate)) {
+      throw new Error(`備援碼流範本必須以 rtsp:// 或 rtsps:// 開頭且不可含控制字元`);
+    }
 
     const channelsCount = Math.min(64, Math.max(1, parseInt(sys.channelsCount, 10) || 4));
     const rtspPort = Math.min(65535, Math.max(1, parseInt(sys.rtspPort, 10) || 554));
     const webPort = Math.min(65535, Math.max(1, parseInt(sys.webPort, 10) || 80));
 
-    const name = String(sys.name || `主機 ${index + 1} (${ip})`).trim().slice(0, 60);
-    const shortName = String(sys.shortName || name.split('：').pop() || name).trim().slice(0, 20);
+    const name = stripControlChars(sys.name || `主機 ${index + 1} (${ip})`).slice(0, 60);
+    const shortName = stripControlChars(sys.shortName || name.split('：').pop() || name).slice(0, 20);
     const defaultNames = {};
     if (sys.defaultNames && typeof sys.defaultNames === 'object') {
       for (const [k, v] of Object.entries(sys.defaultNames)) {
-        if (/^\d+$/.test(k) && typeof v === 'string' && v.trim()) {
-          defaultNames[k] = v.trim().slice(0, 40);
+        if (/^\d+$/.test(k) && typeof v === 'string') {
+          const cleanName = stripControlChars(v).slice(0, 40);
+          if (cleanName) defaultNames[k] = cleanName;
         }
       }
     }
@@ -170,17 +203,17 @@ function sanitizeSystemsInput(rawSystems = []) {
     clean.push({
       id,
       prefix,
-      code: String(sys.code || `主機 ${String.fromCharCode(65 + (index % 26))}`).trim().slice(0, 20),
+      code: stripControlChars(sys.code || `主機 ${String.fromCharCode(65 + (index % 26))}`).slice(0, 20),
       name,
       shortName,
-      location: String(sys.location || '').trim().slice(0, 80),
+      location: stripControlChars(sys.location || '').slice(0, 80),
       ip,
       webPort,
       rtspPort,
-      account: String(sys.account || 'admin').trim().slice(0, 64),
-      rtspPass: String(sys.rtspPass || '').slice(0, 128),
+      account: stripControlChars(sys.account || 'admin').slice(0, 64),
+      rtspPass: String(sys.rtspPass || '').replace(/[\u0000-\u001f\u007f]+/g, '').slice(0, 128),
       vendorKey,
-      vendor: String(sys.vendor || preset.name).trim().slice(0, 60),
+      vendor: stripControlChars(sys.vendor || preset.name).slice(0, 60),
       channelsCount,
       rtspTemplate,
       fallbackRtspTemplate,
@@ -222,10 +255,19 @@ function loadCameraRegistry(filePath = MASTER_FILE) {
       };
       const useVars = /[@:/?#]/.test(`${rawVars.account}${rawVars.rtspPass}`) ? vars : rawVars;
 
-      const rtsp = formatTemplate(sys.rtspTemplate, useVars);
-      const fallbackRtsp = sys.fallbackRtspTemplate
+      let rtsp = formatTemplate(sys.rtspTemplate, useVars);
+      let fallbackRtsp = sys.fallbackRtspTemplate
         ? formatTemplate(sys.fallbackRtspTemplate, useVars)
         : '';
+
+      if (!isSafeRtspUrl(rtsp)) {
+        Logger.warn(`[CameraRegistry] 略過不安全的串流位址 (${streamName}): 僅允許 rtsp:// 或 rtsps://`);
+        rtsp = '';
+      }
+      if (fallbackRtsp && !isSafeRtspUrl(fallbackRtsp)) {
+        Logger.warn(`[CameraRegistry] 略過不安全的備援串流位址 (${streamName}): 僅允許 rtsp:// 或 rtsps://`);
+        fallbackRtsp = '';
+      }
 
       const maskedRtsp = formatTemplate(sys.rtspTemplate, {
         ...rawVars,
@@ -306,40 +348,45 @@ function isValidLanIpv4(ip) {
 
 function generateGo2rtcYamlContent(registry, options = {}) {
   const cfg = registry.go2rtcConfig || {};
-  const webrtcListen = cfg.webrtcListen || ':8555';
-  const webrtcPort = String(webrtcListen).replace(/^.*:/, '') || '8555';
+  const webrtcListen = String(cfg.webrtcListen || ':8555').replace(/[\u0000-\u001f\u007f]+/g, '');
+  const webrtcPort = webrtcListen.replace(/^.*:/, '') || '8555';
   const localIp = options.localIp || '';
 
   const lines = [
     '# Campus CCTV Hub - go2rtc 串流設定 (由 data/cameras_master.json 自動生成，請勿手動提交至 Git)',
     '# 安全設計：API 與 RTSP 僅綁定 127.0.0.1，所有外部瀏覽器連線皆由 server.js 白名單代理',
     'api:',
-    `  listen: "${cfg.apiListen || '127.0.0.1:1984'}"`,
-    `  origin: "${cfg.apiOrigin || '*'}"`,
+    `  listen: ${JSON.stringify(String(cfg.apiListen || '127.0.0.1:1984'))}`,
+    `  origin: ${JSON.stringify(String(cfg.apiOrigin || '*'))}`,
     '',
     'rtsp:',
-    `  listen: "${cfg.rtspListen || '127.0.0.1:8554'}"`,
+    `  listen: ${JSON.stringify(String(cfg.rtspListen || '127.0.0.1:8554'))}`,
     '',
     'webrtc:',
-    `  listen: "${webrtcListen}"`
+    `  listen: ${JSON.stringify(webrtcListen)}`
   ];
 
   if (isValidLanIpv4(localIp)) {
     lines.push('  candidates:');
-    lines.push(`    - ${localIp}:${webrtcPort}`);
-    lines.push(`    - 127.0.0.1:${webrtcPort}`);
+    lines.push(`    - ${JSON.stringify(`${localIp}:${webrtcPort}`)}`);
+    lines.push(`    - ${JSON.stringify(`127.0.0.1:${webrtcPort}`)}`);
   }
 
   lines.push('');
   lines.push('streams:');
 
   if (!registry.systems || registry.systems.length === 0) {
-    lines.push('  # 尚未設定錄影主機，請開啟 http://localhost:3000/setup.html 新增校內 NVR 主機 IP');
+    lines.push('  # 尚未設定錄影主機，請開啟 http://127.0.0.1:3000/setup.html 新增校內 NVR 主機 IP');
   } else {
     for (const sys of registry.systems) {
-      lines.push(`  # ${sys.name} (${sys.ip} / ${sys.vendor} / ${sys.channelsCount}路)`);
+      const safeName = stripControlChars(sys.name);
+      const safeIp = stripControlChars(sys.ip);
+      const safeVendor = stripControlChars(sys.vendor);
+      lines.push(`  # ${safeName} (${safeIp} / ${safeVendor} / ${sys.channelsCount}路)`);
       for (const ch of sys.channels) {
-        lines.push(`  ${ch.streamName}: "${ch.rtsp}"`);
+        if (!/^[a-zA-Z0-9_]+$/.test(ch.streamName)) continue;
+        if (!isSafeRtspUrl(ch.rtsp)) continue;
+        lines.push(`  ${ch.streamName}: ${JSON.stringify(ch.rtsp)}`);
       }
       lines.push('');
     }
@@ -379,6 +426,10 @@ module.exports = {
   MASTER_FILE,
   GO2RTC_YAML_FILE,
   VENDOR_PRESETS,
+  stripControlChars,
+  isValidHost,
+  isValidRtspTemplate,
+  isSafeRtspUrl,
   formatTemplate,
   getDefaultEmptyMaster,
   loadMasterRaw,

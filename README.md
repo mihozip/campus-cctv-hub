@@ -76,9 +76,12 @@ node scripts/probe-nvr.js --ip 192.168.1.100 --user admin --pass YOUR_PASSWORD
 
 ## 🔒 資安與隱私設計
 
-- `go2rtc` 的 API 與 RTSP 僅綁定本機 `127.0.0.1`，對外統一由 Express Port `3000` 白名單代理，阻擋未授權任意 RTSP 注入。
-- 所有校內機敏設定（`data/cameras_master.json`、`go2rtc.yaml`、`data/motion_events/`、`data/admin_config.json`）均已列入 `.gitignore`，避免誤推上 GitHub。
-- 若需啟用管理員寫入密碼保護，可建立 `data/admin_config.json`：`{"token": "您的管理密碼"}`（或設定環境變數 `CCTV_ADMIN_TOKEN`）。
+- `go2rtc` 的 API 與 RTSP 僅綁定本機 `127.0.0.1`，對外統一由 Express Port `3000` 白名單代理，且預設關閉跨站 CORS。
+- **設定精靈保護**：未設定管理密碼時，`/setup.html` 與 `/api/setup/*`（含設定讀取、儲存與連線測試）僅允許主機本機（`127.0.0.1` / `::1`）存取；若需從區網其他電腦遠端設定，請先建立 `data/admin_config.json`：`{"token": "您的管理密碼"}`（或設定環境變數 `CCTV_ADMIN_TOKEN`），並在設定精靈輸入密碼後點擊「驗證並載入」。
+- **連線測試憑證保護**：`POST /api/setup/test-rtsp` 受管理密碼／本機存取限制；若未重新輸入密碼而沿用既有主機密碼，僅在 `ip` 與 `rtspPort` 皆與原設定相同時才會使用。
+- **串流範本與 YAML 注入防護**：主碼流與備援碼流範本僅接受 `rtsp://` 或 `rtsps://` 開頭且不含控制字元，`ip` 僅允許合法 IPv4 或主機名稱字元（阻擋 `exec:` 等危險來源）；寫入 `go2rtc.yaml` 時一律以 `JSON.stringify()` 跳脫字串並清除註解換行。
+- **機敏檔案排除**：所有校內機敏設定（`data/cameras_master.json`、`go2rtc.yaml`、`data/motion_events/`、`data/admin_config.json`）均已列入 `.gitignore`，避免誤推上 GitHub。
+- **升級提醒**：若曾於公開或多人區網環境部署舊版（`27189cc` 以前），建議立即更新至最新版並重新確認 `data/cameras_master.json`、`go2rtc.yaml` 與錄影主機密碼安全。
 
 ---
 

@@ -2,13 +2,18 @@
  * Campus CCTV Hub - 註冊表、標準 RTSP 路徑範本與 go2rtc.yaml 生成單元測試
  */
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const {
   VENDOR_PRESETS,
+  isValidHost,
+  isValidRtspTemplate,
   sanitizeSystemsInput,
   loadCameraRegistry,
   generateGo2rtcYamlContent
 } = require(path.join(__dirname, '..', 'camera_registry.js'));
+const { probeRtspUrl } = require(path.join(__dirname, '..', 'rtsp_probe.js'));
 const CameraSupervisor = require(path.join(__dirname, '..', 'camera_supervisor.js'));
 
 let passed = 0;
@@ -77,4 +82,97 @@ test('5. CameraSupervisor 支援註冊與 reloadRegistry 熱重載', () => {
   sup.shutdown();
 });
 
-console.log(`\n全部 ${passed} 項註冊表與開源版核心測試全數通過！`);
+test('6. 安全驗證：拒絕非 rtsp/rtsps 範本（含備援範本）與非法主機名稱', () => {
+  assert.strictEqual(isValidHost('192.168.1.10'), true);
+  assert.strictEqual(isValidHost('nvr-01.school.local'), true);
+  assert.strictEqual(isValidHost('bad host'), false);
+  assert.strictEqual(isValidHost('192.168.1.10\napi:'), false);
+  assert.strictEqual(isValidHost('192.168.1.10"'), false);
+
+  assert.strictEqual(isValidRtspTemplate('rtsp://{ip}:554/stream1'), true);
+  assert.strictEqual(isValidRtspTemplate('RTSPS://{ip}:322/stream1'), true);
+  assert.strictEqual(isValidRtspTemplate("exec:sh -c 'id'"), false);
+  assert.strictEqual(isValidRtspTemplate('http://192.168.1.1/test'), false);
+  assert.strictEqual(isValidRtspTemplate('rtsp://{ip}/a\nb: c'), false);
+
+  assert.throws(() => sanitizeSystemsInput([
+    { ip: '192.168.1.10', vendorKey: 'custom', rtspTemplate: "exec:sh -c 'id > public/t.txt'" }
+  ]));
+  assert.throws(() => sanitizeSystemsInput([
+    { ip: '192.168.1.10', vendorKey: 'custom', rtspTemplate: 'rtsp://{ip}/main', fallbackRtspTemplate: 'exec:whoami' }
+  ]));
+  assert.throws(() => sanitizeSystemsInput([
+    { ip: '192.168.1.10\nfoo: bar', vendorKey: 'profile_chid' }
+  ]));
+
+  const ok = sanitizeSystemsInput([
+    { ip: '192.168.1.10', name: '主機A\n  evil: exec:id', vendorKey: 'custom', rtspTemplate: 'rtsps://{ip}:322/live' }
+  ]);
+  assert.strictEqual(ok.length, 1);
+  assert.ok(!ok[0].name.includes('\n'));
+  assert.ok(!ok[0].name.includes('\r'));
+});
+
+test('7. 安全驗證：loadCameraRegistry 與 generateGo2rtcYamlContent 阻擋 YAML 注入與手動 exec:', () => {
+  const tmpFile = path.join(os.tmpdir(), `cctv_sec_test_${Date.now()}.json`);
+  try {
+    fs.writeFileSync(tmpFile, JSON.stringify({
+      version: 1,
+      systems: [
+        {
+          id: 'sys_evil',
+          prefix: 'x',
+          name: '主機\n  injected: exec:id',
+          ip: '192.168.1.20',
+          rtspPort: 554,
+          account: 'admin',
+          rtspPass: 'p"w',
+          vendorKey: 'custom',
+          channelsCount: 2,
+          rtspTemplate: 'exec:whoami',
+          fallbackRtspTemplate: 'exec:id'
+        },
+        {
+          id: 'sys_ok',
+          prefix: 'y',
+          name: '正常主機\r\n# line2',
+          ip: '192.168.1.21',
+          rtspPort: 554,
+          account: 'admin',
+          rtspPass: 'p"w',
+          vendorKey: 'custom',
+          channelsCount: 1,
+          rtspTemplate: 'rtsp://{account}:{rtspPass}@{ip}:{rtspPort}/ch={ch}'
+        }
+      ]
+    }), 'utf-8');
+
+    const reg = loadCameraRegistry(tmpFile);
+    assert.strictEqual(reg.channelById.get('x_1').rtsp, '');
+    assert.strictEqual(reg.channelById.get('x_1').fallbackRtsp, '');
+    const yaml = generateGo2rtcYamlContent(reg);
+    assert.ok(!yaml.includes('exec:whoami'));
+    assert.ok(!yaml.includes('\n  injected:'));
+    assert.ok(!yaml.includes('\n# line2'));
+    assert.ok(yaml.includes('cam_y_1: "rtsp://admin:p\\"w@192.168.1.21:554/ch=1"'));
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch (_) {}
+  }
+});
+
+test('8. 安全驗證：rtsp_probe 拒絕 exec: 與控制字元 URL', () => {});
+
+(async () => {
+  try {
+    const r1 = await probeRtspUrl('exec:id');
+    assert.strictEqual(r1.ok, false);
+    const r2 = await probeRtspUrl('rtsp://127.0.0.1:554/a\r\nX-Test: 1');
+    assert.strictEqual(r2.ok, false);
+    const r3 = await probeRtspUrl('rtsps://127.0.0.1:322/live');
+    assert.strictEqual(r3.ok, false);
+    console.log(`\n全部 ${passed} 項註冊表與開源版核心測試全數通過！`);
+  } catch (err) {
+    console.error('測試失敗:', err);
+    process.exitCode = 1;
+  }
+})();

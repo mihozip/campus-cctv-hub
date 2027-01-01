@@ -545,6 +545,10 @@ class CameraSupervisor {
 
   _putCameraStream(streamName, rtspUrl) {
     if (this.isShuttingDown || !this.go2rtcRunning) return;
+    if (typeof rtspUrl !== 'string' || /[\u0000-\u001f\u007f]/.test(rtspUrl) || !/^rtsps?:\/\//i.test(rtspUrl)) {
+      Logger.warn(`[Watchdog] 拒絕載入非 RTSP/RTSPS 串流位址 (${streamName})`);
+      return;
+    }
     const req = http.request({
       hostname: '127.0.0.1',
       port: this.go2rtcApiPort,
@@ -585,6 +589,9 @@ class CameraSupervisor {
   probeRtspReadable(rtspUrl, timeoutMs = 3500) {
     return new Promise((resolve) => {
       if (!this.go2rtcRunning) return resolve(false);
+      if (typeof rtspUrl !== 'string' || /[\u0000-\u001f\u007f]/.test(rtspUrl) || !/^rtsps?:\/\//i.test(rtspUrl)) {
+        return resolve(false);
+      }
       let settled = false;
       const done = (val) => {
         if (settled) return;

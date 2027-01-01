@@ -24,6 +24,14 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 3400);
   }
 
+  function getAdminHeaders(base = {}) {
+    const headers = { ...base };
+    const tokenInput = document.getElementById("inpAdminToken");
+    const token = tokenInput ? tokenInput.value.trim() : "";
+    if (token) headers["x-admin-token"] = token;
+    return headers;
+  }
+
   function createBlankHost(index) {
     const letter = String.fromCharCode(65 + (index % 26));
     const preset = vendorPresets.profile_chid || Object.values(vendorPresets)[0] || {
@@ -207,7 +215,7 @@
         try {
           const r = await fetch("/api/setup/test-rtsp", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAdminHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               ip: cur.ip,
               rtspPort: cur.rtspPort,
@@ -261,9 +269,11 @@
     });
   }
 
-  async function loadConfig() {
+  async function loadConfig(fromUnlock = false) {
     try {
-      const r = await fetch("/api/setup/config");
+      const r = await fetch("/api/setup/config", {
+        headers: getAdminHeaders()
+      });
       const data = await r.json();
       if (!data.ok) throw new Error(data.error || "無法載入設定");
 
@@ -276,8 +286,21 @@
       document.getElementById("setupLanHint").textContent = `區網大屏網址：http://${data.localIp}:${data.port}/`;
       document.getElementById("adminTokenRow").style.display = adminProtected ? "block" : "none";
 
+      const statusEl = document.getElementById("setupSaveStatus");
+      if (adminProtected && data.authenticated === false) {
+        statusEl.textContent = fromUnlock
+          ? "❌ 管理密碼錯誤，請重新輸入後再按「驗證並載入」。"
+          : "🔒 本伺服器已啟用管理保護，請先輸入管理密碼並點擊「驗證並載入」。";
+        if (fromUnlock) showToast("❌ 管理密碼錯誤");
+      } else if (fromUnlock) {
+        statusEl.textContent = `✅ 驗證成功，已載入 ${hosts.length} 台主機設定。`;
+        showToast("✅ 已驗證並載入設定");
+      }
+
       renderHosts();
     } catch (err) {
+      const statusEl = document.getElementById("setupSaveStatus");
+      if (statusEl) statusEl.textContent = `❌ ${err.message}`;
       showToast(`❌ 載入設定失敗：${err.message}`);
     }
   }
@@ -296,15 +319,9 @@
     statusEl.textContent = "⏳ 正在儲存設定並重新同步 go2rtc 串流核心...";
 
     try {
-      const headers = { "Content-Type": "application/json" };
-      if (adminProtected) {
-        const token = document.getElementById("inpAdminToken").value.trim();
-        if (token) headers["x-admin-token"] = token;
-      }
-
       const res = await fetch("/api/setup/config", {
         method: "PUT",
-        headers,
+        headers: getAdminHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           site: {
             name: document.getElementById("inpSiteName").value.trim() || "校園監視器整合大屏",
@@ -356,6 +373,19 @@
     renderHosts();
   });
   document.getElementById("btnSaveSetup").addEventListener("click", saveConfig);
+  const unlockBtn = document.getElementById("btnUnlockSetup");
+  if (unlockBtn) {
+    unlockBtn.addEventListener("click", () => loadConfig(true));
+  }
+  const tokenInp = document.getElementById("inpAdminToken");
+  if (tokenInp) {
+    tokenInp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadConfig(true);
+      }
+    });
+  }
 
   loadConfig();
 })();
